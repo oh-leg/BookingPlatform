@@ -10,9 +10,9 @@ builder.Services.AddHealthChecks();
 // KEYCLOAK_HOSTNAME — внутренний адрес Keycloak (для metadata из кластера).
 // KEYCLOAK_ISSUER — публичный issuer токенов (см. KC_HOSTNAME у Keycloak); по умолчанию равен внутреннему.
 // KEYCLOAK_JWKS — внутренний jwks-эндпоинт Keycloak. Если задан, ключи подписи загружаются напрямую с него,
-//   а issuer токенов валидируется как публичный (http://localhost:8080/auth/...), недоступный изнутри кластера.
-var keycloakHost = builder.Configuration["KEYCLOAK_HOSTNAME"] ?? "localhost";
-var internalAuthority = $"http://{keycloakHost}:8080/realms/booking-platform";
+//   а issuer токенов валидируется как публичный (http://localhost:8081/auth/...), недоступный изнутри кластера.
+var keycloakHost = builder.Configuration["KEYCLOAK_HOSTNAME"] ?? "localhost:8081";
+var internalAuthority = $"http://{keycloakHost}/realms/booking-platform";
 var publicIssuer = builder.Configuration["KEYCLOAK_ISSUER"] ?? internalAuthority;
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
