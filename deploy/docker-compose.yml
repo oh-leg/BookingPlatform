@@ -250,5 +250,6 @@ volumes:
   keycloak_postgres_data:
   booking_postgres_data:
   resource_mongo_data:
+  mongo_data:
   redis_data:
   minio_data:
