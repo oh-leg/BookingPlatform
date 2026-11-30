@@ -10,14 +10,14 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["http://localhost:8080/*", "http://127.0.0.1:8080/*"],
-      "webOrigins": ["http://localhost:8080", "http://127.0.0.1:8080"],
+      "redirectUris": ["http://localhost:8321/*", "http://127.0.0.1:8321/*"],
+      "webOrigins": ["http://localhost:8321", "http://127.0.0.1:8321"],
       "protocol": "openid-connect",
       "defaultClientScopes": ["openid", "profile", "email", "roles"],
       "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8080/*"
+        "post.logout.redirect.uris": "http://localhost:8321/*"
       },
       "protocolMappers": [
         {

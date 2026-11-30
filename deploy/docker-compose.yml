@@ -34,7 +34,7 @@ services:
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak_password
       
-      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-keycloak}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-http://localhost:8321/auth}
       KC_HTTP_ENABLED: true 
       KC_HEALTH_ENABLED: true
       KC_METRICS_ENABLED: true
@@ -106,6 +106,16 @@ services:
       echo 'MinIO buckets created successfully!';
       exit 0;
       "
+
+  frontend:
+    build: 
+      context: ..
+      dockerfile: src/Frontend/BookingPlatform.Web/Dockerfile
+    container_name: deploy-frontend
+    ports:
+      - "8321:80"
+    networks:
+      - booking-network
 
   gateway:
     build:

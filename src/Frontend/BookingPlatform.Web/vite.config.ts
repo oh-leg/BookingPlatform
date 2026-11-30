@@ -9,7 +9,7 @@ export default defineConfig({
         outDir: 'dist'
     },
     server: {
-        port: 8080,
+        port: 8321,
         proxy: {
             '/auth': {
                 target: 'http://localhost:8081',
