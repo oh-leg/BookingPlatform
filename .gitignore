@@ -434,4 +434,4 @@ dist/
 *.tsbuildinfo
 .eslintcache
 /.dsh/rollback
-.dsh
+.dsh/
