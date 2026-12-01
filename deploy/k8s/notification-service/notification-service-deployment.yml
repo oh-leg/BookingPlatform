@@ -22,3 +22,11 @@ spec:
         env:
         - name: ASPNETCORE_ENVIRONMENT
           value: "Development"
+        # JWT Keycloak для SignalR-хаба — те же значения, что у gateway:
+        # публичный issuer и внутренний jwks, доступный из кластера.
+        - name: KEYCLOAK_HOSTNAME
+          value: "keycloak"
+        - name: KEYCLOAK_ISSUER
+          value: "http://localhost:8080/auth/realms/booking-platform"
+        - name: KEYCLOAK_JWKS
+          value: "http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs"

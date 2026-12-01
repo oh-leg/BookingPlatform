@@ -10,7 +10,9 @@ export const userManager = new UserManager({
   response_type: 'code',
   scope: oidcSettings.scope,
   loadUserInfo: true,
-  automaticSilentRenew: false,
+  // Access token Keycloak живёт 5 минут: без продления любой запрос к API
+  // через несколько минут получал бы 401 при «живой» сессии в интерфейсе.
+  automaticSilentRenew: true,
   accessTokenExpiringNotificationTimeInSeconds: 60
 });
 
@@ -64,6 +66,33 @@ export function displayNameOf(user: User): string | null {
 /** Уводит браузер на страницу входа Keycloak. */
 export function startSignin(): Promise<void> {
   return userManager.signinRedirect();
+}
+
+/**
+ * Ключ, в котором запоминается страница, с которой пользователь ушёл на вход.
+ * Keycloak возвращает на redirectUri (корень приложения), поэтому нужный адрес
+ * восстанавливается уже после обмена кода — см. AuthProvider.
+ */
+const RETURN_TO_KEY = 'booking.returnTo';
+
+/** Запоминает путь возврата после входа (в пределах текущего таба). */
+export function rememberReturnTo(path: string): void {
+  try {
+    window.sessionStorage.setItem(RETURN_TO_KEY, path);
+  } catch {
+    // Приватный режим может запрещать storage — тогда просто вернёмся на главную.
+  }
+}
+
+/** Отдаёт и очищает сохранённый путь возврата. */
+export function consumeReturnTo(): string | null {
+  try {
+    const path = window.sessionStorage.getItem(RETURN_TO_KEY);
+    window.sessionStorage.removeItem(RETURN_TO_KEY);
+    return path;
+  } catch {
+    return null;
+  }
 }
 
 /** Завершает сессию в Keycloak и возвращает пользователя на главную страницу. */

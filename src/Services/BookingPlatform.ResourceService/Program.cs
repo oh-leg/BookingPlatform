@@ -54,4 +54,18 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Диагностический эндпоинт для SPA. Путь совпадает с префиксом контроллеров:
+// YARP проксирует запрос без срезания префикса, поэтому SPA видит его как
+// GET /api/resources/test-data (маршрут resource-read-route, доступен анонимно).
+app.MapGet("/api/resources/test-data", () => Results.Ok(new[]
+    {
+        new TestResource(1, "Переговорная «Альфа»", "room", true),
+        new TestResource(2, "Проектор EPSON EB-X41", "equipment", true),
+        new TestResource(3, "Иван Петров — DevOps-инженер", "specialist", false),
+        new TestResource(4, "Переговорная «Бета»", "room", true)
+    }))
+    .WithName("GetTestData");
+
 app.Run();
+
+record TestResource(int Id, string Name, string Type, bool Available);

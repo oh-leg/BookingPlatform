@@ -19,7 +19,7 @@ services:
       - booking-network
 
   keycloak:
-    image: keycloak/keycloak:26.0.0
+    image: deploy-keycloak-theme:v8
     container_name: booking-keycloak
     depends_on:
       keycloak-db:
@@ -34,15 +34,15 @@ services:
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak_password
       
-      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-keycloak}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-http://localhost:8321/auth}
       KC_HTTP_ENABLED: true 
       KC_HEALTH_ENABLED: true
       KC_METRICS_ENABLED: true
       
-      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_HEADERS: "xforwarded"
       
     ports:
-      - "8080:8080" 
+      - "8081:8080" 
     command: start-dev --import-realm
     volumes:
       - ./realm.json:/opt/keycloak/data/import/realm.json:ro
@@ -65,6 +65,9 @@ services:
     networks:
       - booking-network
 
+  # Отдельный инстанс Mongo с root-пользователем. Ни один сервис его не использует:
+  # resource-service работает с resource-db (см. MongoDb__ConnectionString ниже), туда же
+  # ходит локальный запуск через localhost:27018 — так данные одинаковы в обоих режимах.
   mongodb:
     image: mongo:latest
     container_name: booking-mongodb
@@ -120,6 +123,16 @@ services:
       exit 0;
       "
 
+  frontend:
+    build: 
+      context: ..
+      dockerfile: src/Frontend/BookingPlatform.Web/Dockerfile
+    container_name: deploy-frontend
+    ports:
+      - "8321:80"
+    networks:
+      - booking-network
+
   gateway:
     build:
       context: ..
@@ -131,6 +144,10 @@ services:
       - ASPNETCORE_ENVIRONMENT=Docker
       - ASPNETCORE_URLS=http://+:8080
       - KEYCLOAK_HOSTNAME=keycloak
+      # Токены SPA выписаны на публичный адрес Keycloak, поэтому issuer проверяется по нему,
+      # а ключи подписи берутся с внутреннего jwks: публичный адрес из контейнера недоступен.
+      - KEYCLOAK_ISSUER=http://localhost:8321/auth/realms/booking-platform
+      - KEYCLOAK_JWKS=http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs
     depends_on:
       - resource-service
       - booking-service
@@ -160,6 +177,10 @@ services:
   resource-db:
     image: mongo:7
     container_name: booking-resource-db
+    # Порт опубликован для локального запуска ResourceService (dotnet run / VS):
+    # приложение в контейнере видит resource-db:27017, а с хоста — localhost:27018.
+    ports:
+      - "27018:27017"
     volumes:
       - resource_mongo_data:/data/db
     healthcheck:
@@ -218,6 +239,11 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:8080
+      # JWT Keycloak для SignalR-хаба: внутренний адрес, публичный issuer (KC_HOSTNAME)
+      # и внутренний jwks, до которого из контейнера есть сетевой доступ.
+      - KEYCLOAK_HOSTNAME=keycloak:8080
+      - KEYCLOAK_ISSUER=http://localhost:8321/auth/realms/booking-platform
+      - KEYCLOAK_JWKS=http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs
     networks:
       - booking-network
 
@@ -240,5 +266,6 @@ volumes:
   keycloak_postgres_data:
   booking_postgres_data:
   resource_mongo_data:
+  mongo_data:
   redis_data:
   minio_data:
