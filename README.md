@@ -318,3 +318,4 @@ dotnet test tests/BookingPlatform.Tests.Integration    # пока каркас �
 - [`Docs/manual-testing.md`](Docs/manual-testing.md) — ручная проверка через curl, пошагово;
 - [`src/Frontend/bookingplatform.web/README.md`](src/Frontend/bookingplatform.web/README.md) — SPA: маршруты, структура, проверки;
 - `deploy/realm.json` — демо-реalm с пользователями, ролями и клиентами.
+
