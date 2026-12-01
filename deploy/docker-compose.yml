@@ -225,7 +225,11 @@ services:
       - ASPNETCORE_URLS=http://+:8080
       - ConnectionStrings__BookingDb=Host=booking-db;Port=5432;Database=booking;Username=booking_user;Password=${BOOKING_DB_PASSWORD:-booking_password}
       - ResourceCatalog__BaseUrl=http://resource-service:8080
+      # Токены SPA выписаны на публичный адрес Keycloak (KC_HOSTNAME), поэтому issuer
+      # проверяется по нему, а ключи подписи берутся с внутреннего jwks.
       - KEYCLOAK_HOSTNAME=keycloak
+      - KEYCLOAK_ISSUER=http://localhost:8321/auth/realms/booking-platform
+      - KEYCLOAK_JWKS=http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs
     ports:
       - "5002:8080"
     networks:
