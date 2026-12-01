@@ -1,3 +1,3 @@
 /** Слой доступа к API бронирования: публичный API модуля. */
 export { ApiError, toErrorMessage } from './errors';
-export { fetchTestData } from './client';
+export { fetchTestData, sendTestNotification } from './client';

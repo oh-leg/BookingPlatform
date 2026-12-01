@@ -2,6 +2,7 @@ import { useAuth } from '../../auth';
 import { Card } from '../../components';
 import { AccountActions } from './AccountActions';
 import { GuestActions } from './GuestActions';
+import { NotificationsPanel } from './NotificationsPanel';
 import { TestApiPanel } from './TestApiPanel';
 import styles from './HomePage.module.css';
 
@@ -43,6 +44,7 @@ export function HomePage() {
         <>
           <AccountActions userName={userName} onLogout={() => void logout()} />
           <TestApiPanel accessToken={accessToken} onSessionExpired={endSession} />
+          <NotificationsPanel accessToken={accessToken} onSessionExpired={endSession} />
         </>
       )}
     </main>

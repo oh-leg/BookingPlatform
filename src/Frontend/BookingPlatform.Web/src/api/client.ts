@@ -3,6 +3,8 @@ import { ApiError } from './errors';
 export interface RequestOptions {
   /** Позволяет отменить запрос, например при размонтировании компонента. */
   signal?: AbortSignal;
+  /** HTTP-метод; по умолчанию GET. */
+  method?: 'GET' | 'POST';
 }
 
 const UNAUTHORIZED_MESSAGE = 'Токен не принят шлюзом (401)';
@@ -21,6 +23,7 @@ export async function apiFetch<T = unknown>(
   options: RequestOptions = {}
 ): Promise<T> {
   const response = await fetch(path, {
+    method: options.method ?? 'GET',
     headers: requestHeaders(accessToken),
     signal: options.signal
   });
@@ -38,4 +41,12 @@ export async function apiFetch<T = unknown>(
 /** Диагностический эндпоинт ресурс-сервиса: структура ответа заранее не фиксирована. */
 export function fetchTestData(accessToken: string, options?: RequestOptions): Promise<unknown> {
     return apiFetch('/api/resources/test-data', accessToken, options);
+}
+
+/**
+ * Просит NotificationService отправить тестовое уведомление текущему пользователю.
+ * Само уведомление придёт не в ответе, а по SignalR-хабу.
+ */
+export function sendTestNotification(accessToken: string, options?: RequestOptions): Promise<unknown> {
+    return apiFetch('/api/notifications/test', accessToken, { ...options, method: 'POST' });
 }

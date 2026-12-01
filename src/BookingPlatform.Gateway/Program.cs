@@ -15,6 +15,10 @@ var keycloakHost = builder.Configuration["KEYCLOAK_HOSTNAME"] ?? "localhost:8081
 var internalAuthority = $"http://{keycloakHost}/realms/booking-platform";
 var publicIssuer = builder.Configuration["KEYCLOAK_ISSUER"] ?? internalAuthority;
 
+// Путь хаба NotificationService (signalr-route ниже). Вынесен в константу,
+// чтобы правило чтения токена из query-строки не разъезжалось с маршрутизацией.
+const string notificationHubPath = "/notificationHub";
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -51,6 +55,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
 
         options.TokenValidationParameters = tokenValidationParameters;
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                // Браузер не может отправить Authorization на WebSocket-handshake,
+                // поэтому SignalR передаёт токен в query (?access_token=...).
+                // Принимаем его только для хаба уведомлений, а не для всего API.
+                var accessToken = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments(notificationHubPath))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddHttpClient();
