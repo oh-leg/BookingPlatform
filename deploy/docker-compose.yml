@@ -65,6 +65,9 @@ services:
     networks:
       - booking-network
 
+  # Отдельный инстанс Mongo с root-пользователем. Ни один сервис его не использует:
+  # resource-service работает с resource-db (см. MongoDb__ConnectionString ниже), туда же
+  # ходит локальный запуск через localhost:27018 — так данные одинаковы в обоих режимах.
   mongodb:
     image: mongo:latest
     container_name: booking-mongodb
@@ -174,6 +177,10 @@ services:
   resource-db:
     image: mongo:7
     container_name: booking-resource-db
+    # Порт опубликован для локального запуска ResourceService (dotnet run / VS):
+    # приложение в контейнере видит resource-db:27017, а с хоста — localhost:27018.
+    ports:
+      - "27018:27017"
     volumes:
       - resource_mongo_data:/data/db
     healthcheck:

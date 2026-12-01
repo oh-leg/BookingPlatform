@@ -1,75 +1,70 @@
-# React + TypeScript + Vite
+# Booking Platform — SPA
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Интерфейс системы бронирования: React 19 + TypeScript + Vite, стили — CSS-модули
+на токенах из `src/styles/theme.css`.
 
-Currently, two official plugins are available:
+## Запуск в разработке
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm ci
+npm run dev        # http://localhost:8321
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Порт `8321` зафиксирован в `deploy/realm.json` (`redirectUris` клиента `booking-spa`),
+поэтому менять его без правки realm нельзя.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Dev-сервер проксирует запросы туда же, где их ждёт SPA в кластере:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Путь | По умолчанию | Переопределение |
+| :--- | :--- | :--- |
+| `/api/*` | `http://localhost:5000` (YARP) | `VITE_DEV_GATEWAY` |
+| `/notificationHub` | `http://localhost:5000` (YARP, WebSocket) | `VITE_DEV_GATEWAY` |
+| `/auth/*` | `http://localhost:8081` (Keycloak) | `VITE_DEV_KEYCLOAK` |
+
+Для docker-compose Keycloak слушает `8080`, для k8s port-forward — `8081`:
+
+```bash
+VITE_DEV_KEYCLOAK=http://localhost:8080 npm run dev
+```
+
+## Маршруты
+
+| Маршрут | Доступ | Что делает |
+| :--- | :--- | :--- |
+| `/` | анонимно | каталог ресурсов: поиск, фильтр по типу и активности |
+| `/resources/:id` | анонимно | ресурс, услуги, расписание; слоты — после входа |
+| `/bookings` | с токеном | мои брони, фильтры, детали, история, отмена |
+| `/manage` | с токеном | создание ресурса, услуги, недельного расписания |
+| `/admin` | роль `booking-admin` | брони ресурса за период, подтверждение и отклонение |
+
+`GET /api/resources` шлюз пропускает без токена (маршрут `resource-read-route`),
+все остальные запросы идут под политикой `default` и требуют JWT Keycloak.
+
+## Проверки
+
+```bash
+npm run typecheck   # tsc -b
+npm run lint        # eslint
+npm run build       # tsc -b && vite build → dist/
+```
+
+## Структура
 
 ```
+src/
+  api/        типы DTO сервисов + клиент шлюза (ProblemDetails, 401/403, 409)
+  auth/       OIDC/PKCE через oidc-client-ts, контекст сессии, guard маршрутов
+  app/        оболочка: шапка, навигация, состояние сессии
+  components/ UI-примитивы: кнопки, поля, модальные окна, таблицы, иконки
+  pages/      экраны: catalog, resource, bookings, admin, manage
+  lib/        форматирование дат и денег, загрузка данных, тема
+  realtime/   SignalR-хаб уведомлений
+  styles/     токены темы (light/dark) и базовые стили
+```
+
+Правила, которые стоит сохранять при доработке:
+
+- цвета, отступы, радиусы и типографика — только через переменные `theme.css`;
+- запросы к API — только через `src/api`, без `fetch` в компонентах;
+- серверное состояние — через `useAsyncData` (он отменяет устаревшие запросы);
+- выбор, производный от загруженных данных, вычисляется в рендере, а не эффектами.

@@ -19,6 +19,10 @@ var publicIssuer = builder.Configuration["KEYCLOAK_ISSUER"] ?? internalAuthority
 // чтобы правило чтения токена из query-строки не разъезжалось с маршрутизацией.
 const string notificationHubPath = "/notificationHub";
 
+// Политика для публичного чтения каталога: маршрут resource-read-route в appsettings.json
+// разрешает только GET, поэтому запись ресурсов по-прежнему требует токена.
+const string CatalogReadPolicy = "catalog-read";
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -83,7 +87,13 @@ builder.Services.AddHttpLogging(options =>
     options.LoggingFields = HttpLoggingFields.All;
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Витрина каталога: чтение ресурсов доступно гостю (маршрут resource-read-route
+    // в appsettings.json ограничен методом GET). Все остальные маршруты остаются
+    // под политикой default, которая требует аутентификации.
+    options.AddPolicy(CatalogReadPolicy, policy => policy.RequireAssertion(_ => true));
+});
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
@@ -97,7 +107,9 @@ app.MapHealthChecks("/health");
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapReverseProxy()
-    .RequireAuthorization();
+// Авторизация выполняется по маршрутам YARP (AuthorizationPolicy в appsettings.json):
+// resource-read-route — анонимно (только GET), остальные — под политикой default.
+// Общий RequireAuthorization() здесь не годится: он закрыл бы и публичный каталог.
+app.MapReverseProxy();
 
 app.Run();
