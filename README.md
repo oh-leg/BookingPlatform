@@ -29,7 +29,7 @@ docker-compose -f deploy/docker-compose.yml up -d
 
 ```bash
 # Поднять необходимые контейнеры для разработки в VS
-docker-compose --env-file deploy/.env.dev -f deploy/docker-compose.yml up -d keycloak-db keycloak redis minio minio-init
+docker-compose --env-file deploy/.env.dev -f deploy/docker-compose.yml up -d keycloak-db keycloak redis minio minio-init booking-db resource-db
 ```
 
 Будут подняты следующие сервисы:
@@ -37,11 +37,18 @@ docker-compose --env-file deploy/.env.dev -f deploy/docker-compose.yml up -d key
 | Сервис | Порт |
 | :--- | :--- |
 | PostgreSQL (Keycloak) | `5433` |
-| Keycloak | `8080` |
+| PostgreSQL (Booking) | `5434` |
+| Keycloak | `8081` |
+| MongoDB (resource-db) | `27018` |
 | Redis | `6379` | 
 | MinIO API | `9000` | 
 | MinIO Console | `9001` |
 | Gateway(YARP)  | `5000` |
+
+> MongoDB для ресурсов — это сервис `resource-db`: из контейнеров он доступен как
+> `resource-db:27017`, с хоста — как `localhost:27018`. Локальный запуск ResourceService
+> (`appsettings.Development.json`) ходит именно туда, поэтому данные одинаковы и в Docker,
+> и при запуске из Visual Studio. Отдельный сервис `mongodb` стеком не используется.
 
 ### Kubernetes
 ---
@@ -100,6 +107,22 @@ kubectl apply -f deploy/k8s/frontend/frontend-deployment.yml
 > узел использует уже закэшированный образ. Всегда поднимайте версию тега.
 > Быстрая проверка, что отдаётся новая сборка: `curl -s http://localhost:8080/ | grep assets/index`
 > — имя файла бандла содержит хеш содержимого и меняется при каждой правке.
+
+### Интерфейс (SPA)
+
+Экраны приложения (dev — `http://localhost:8321`, в кластере — статика за шлюзом):
+
+| Маршрут | Доступ | Экран |
+| :--- | :--- | :--- |
+| `/` | анонимно | каталог ресурсов: поиск, фильтр по типу и активности |
+| `/resources/:id` | анонимно | ресурс, услуги, расписание; свободные слоты — после входа |
+| `/bookings` | с токеном | мои брони: фильтры, детали, история, отмена |
+| `/manage` | с токеном | создание ресурса, услуги и недельного расписания |
+| `/admin` | роль `booking-admin` | брони ресурса за период, подтверждение и отклонение |
+
+Каталог читается без токена: в YARP это маршрут `resource-read-route` с политикой
+`catalog-read` (только `GET`). Запись ресурсов, брони и уведомления идут под политикой
+`default` и требуют JWT Keycloak. Подробности — в `src/Frontend/bookingplatform.web/README.md`.
 
 ### 2. Проверка работы
 

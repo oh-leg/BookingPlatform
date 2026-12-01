@@ -15,6 +15,14 @@ var keycloakHost = builder.Configuration["KEYCLOAK_HOSTNAME"] ?? "localhost:8081
 var internalAuthority = $"http://{keycloakHost}/realms/booking-platform";
 var publicIssuer = builder.Configuration["KEYCLOAK_ISSUER"] ?? internalAuthority;
 
+// Путь хаба NotificationService (signalr-route ниже). Вынесен в константу,
+// чтобы правило чтения токена из query-строки не разъезжалось с маршрутизацией.
+const string notificationHubPath = "/notificationHub";
+
+// Политика для публичного чтения каталога: маршрут resource-read-route в appsettings.json
+// разрешает только GET, поэтому запись ресурсов по-прежнему требует токена.
+const string CatalogReadPolicy = "catalog-read";
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -51,6 +59,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         }
 
         options.TokenValidationParameters = tokenValidationParameters;
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                // Браузер не может отправить Authorization на WebSocket-handshake,
+                // поэтому SignalR передаёт токен в query (?access_token=...).
+                // Принимаем его только для хаба уведомлений, а не для всего API.
+                var accessToken = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments(notificationHubPath))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddHttpClient();
@@ -60,7 +87,13 @@ builder.Services.AddHttpLogging(options =>
     options.LoggingFields = HttpLoggingFields.All;
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Витрина каталога: чтение ресурсов доступно гостю (маршрут resource-read-route
+    // в appsettings.json ограничен методом GET). Все остальные маршруты остаются
+    // под политикой default, которая требует аутентификации.
+    options.AddPolicy(CatalogReadPolicy, policy => policy.RequireAssertion(_ => true));
+});
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
@@ -74,7 +107,9 @@ app.MapHealthChecks("/health");
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapReverseProxy()
-    .RequireAuthorization();
+// Авторизация выполняется по маршрутам YARP (AuthorizationPolicy в appsettings.json):
+// resource-read-route — анонимно (только GET), остальные — под политикой default.
+// Общий RequireAuthorization() здесь не годится: он закрыл бы и публичный каталог.
+app.MapReverseProxy();
 
 app.Run();

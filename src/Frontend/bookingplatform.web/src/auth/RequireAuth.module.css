@@ -1,0 +1,21 @@
+.page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--space-6);
+}
+
+.card {
+  width: 100%;
+  max-width: 34rem;
+}
+
+.text {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

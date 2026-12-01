@@ -58,7 +58,33 @@ echo "$ADMIN_TOKEN" | jq -R 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @ba
 
 Ожидается: в токене есть `sub`, у `adminuser` — роль `booking-admin`.
 Если Keycloak отвечает `HTTPS required` или в токене нет `sub` — база Keycloak создана до правок
-`realm.json`.
+`realm.json` (у клиентов нет default client scope `basic`, который и добавляет claim `sub`).
+Без `sub` любой эндпоинт BookingService, которому нужен пользователь (создание брони,
+«мои брони»), отвечает `401` с сообщением «В токене отсутствует идентификатор пользователя».
+
+Починить без пересоздания базы Keycloak (нужны `jq` и админ `admin/admin`):
+
+```bash
+KC=http://localhost:8081
+ADMIN=$(curl -s -X POST $KC/realms/master/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=admin-cli -d username=admin -d password=admin | jq -r .access_token)
+BASIC=$(curl -s -H "Authorization: Bearer $ADMIN" \
+  $KC/admin/realms/booking-platform/client-scopes | jq -r '.[] | select(.name=="basic") | .id')
+
+for CID in booking-spa booking-api; do
+  UUID=$(curl -s -H "Authorization: Bearer $ADMIN" \
+    "$KC/admin/realms/booking-platform/clients?clientId=$CID" | jq -r '.[0].id')
+  curl -s -o /dev/null -w "$CID -> %{http_code}\n" -X PUT -H "Authorization: Bearer $ADMIN" \
+    "$KC/admin/realms/booking-platform/clients/$UUID/default-client-scopes/$BASIC"
+done
+```
+
+После этого нужно перевыпустить токен (в SPA — выйти и войти заново).
+Полное восстановление «с нуля» тоже работает: `docker compose ... down keycloak keycloak-db` и
+удаление тома `deploy_keycloak_postgres_data` — тогда realm импортируется из `realm.json`.
+
+> Access token Keycloak живёт **5 минут**. SPA продлевает его тихо (`automaticSilentRenew`),
+> поэтому 401 через несколько минут после входа означает, что сессия истекла — нужен повторный вход.
 
 ## 4. Тестовый ресурс (ResourceService, порт 5001)
 
@@ -125,7 +151,9 @@ J='Content-Type: application/json'
 
 ```bash
 curl -s -H "$U" http://localhost:5000/api/resources | jq '.[].name'               # список ресурсов (по одному на каждый прогон шага 4)
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5000/api/resources      # 401
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5000/api/resources      # 200 — каталог открыт анонимно
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:5000/api/resources \
+  -H 'Content-Type: application/json' -d '{"resourceTypeName":"T","name":"N"}'     # 401 — запись только с токеном
 ```
 
 ## 6. Проверка в PostgreSQL
