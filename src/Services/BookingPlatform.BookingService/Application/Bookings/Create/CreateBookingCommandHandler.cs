@@ -15,24 +15,34 @@ public sealed class CreateBookingCommandHandler : IRequestHandler<CreateBookingC
     private readonly ICurrentUser _currentUser;
     private readonly TimeProvider _timeProvider;
     private readonly BookingOptions _options;
+    private readonly ILogger<CreateBookingCommandHandler> _logger;
 
     public CreateBookingCommandHandler(
         IResourceCatalogClient resourceCatalog,
         IBookingRepository bookingRepository,
         ICurrentUser currentUser,
         TimeProvider timeProvider,
-        IOptions<BookingOptions> options)
+        IOptions<BookingOptions> options,
+        ILogger<CreateBookingCommandHandler> logger)
     {
         _resourceCatalog = resourceCatalog;
         _bookingRepository = bookingRepository;
         _currentUser = currentUser;
         _timeProvider = timeProvider;
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task<BookingResponse> Handle(CreateBookingCommand request, CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
+
+        _logger.LogDebug(
+            "Создание брони: ресурс {ResourceId}, услуга {OfferId}, начало {StartAt:o}, пользователь {UserId}",
+            request.ResourceId,
+            request.OfferId,
+            request.StartAt,
+            _currentUser.UserId);
 
         if (request.StartAt <= now)
             throw new ArgumentException("Нельзя забронировать время в прошлом.");
@@ -75,6 +85,16 @@ public sealed class CreateBookingCommandHandler : IRequestHandler<CreateBookingC
             request.Comment);
 
         await _bookingRepository.AddAsync(booking, cancellationToken);
+
+        _logger.LogInformation(
+            "Бронь {BookingId} создана: ресурс {ResourceId}, услуга {OfferId}, период {StartAt:o}–{EndAt:o}, статус {Status}, пользователь {UserId}",
+            booking.Id,
+            booking.ResourceId,
+            booking.Offer.OfferId,
+            booking.StartAt,
+            booking.EndAt,
+            booking.Status,
+            booking.UserId);
 
         return booking.ToResponse();
     }

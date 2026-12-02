@@ -12,17 +12,20 @@ public sealed class GetAvailableSlotsQueryHandler : IRequestHandler<GetAvailable
     private readonly IBookingRepository _bookingRepository;
     private readonly TimeProvider _timeProvider;
     private readonly BookingOptions _options;
+    private readonly ILogger<GetAvailableSlotsQueryHandler> _logger;
 
     public GetAvailableSlotsQueryHandler(
         IResourceCatalogClient resourceCatalog,
         IBookingRepository bookingRepository,
         TimeProvider timeProvider,
-        IOptions<BookingOptions> options)
+        IOptions<BookingOptions> options,
+        ILogger<GetAvailableSlotsQueryHandler> logger)
     {
         _resourceCatalog = resourceCatalog;
         _bookingRepository = bookingRepository;
         _timeProvider = timeProvider;
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyList<SlotResponse>> Handle(GetAvailableSlotsQuery request, CancellationToken cancellationToken)
@@ -48,6 +51,14 @@ public sealed class GetAvailableSlotsQueryHandler : IRequestHandler<GetAvailable
             _options,
             _timeProvider.GetUtcNow(),
             cancellationToken);
+
+        _logger.LogDebug(
+            "Свободные слоты: ресурс {ResourceId}, услуга {OfferId}, период {From}–{To}, свободно {Count}",
+            request.ResourceId,
+            request.OfferId,
+            request.From,
+            request.To,
+            slots.Count);
 
         return slots.Select(x => new SlotResponse(x.Start, x.End)).ToList();
     }

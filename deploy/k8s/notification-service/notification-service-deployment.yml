@@ -30,3 +30,6 @@ spec:
           value: "http://localhost:8080/auth/realms/booking-platform"
         - name: KEYCLOAK_JWKS
           value: "http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs"
+        # Serilog отправляет логи в Seq (сервис seq в namespace booking)
+        - name: Seq__ServerUrl
+          value: "http://seq:5341"

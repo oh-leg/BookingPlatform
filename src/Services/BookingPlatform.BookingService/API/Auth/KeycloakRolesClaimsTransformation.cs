@@ -11,6 +11,13 @@ public sealed class KeycloakRolesClaimsTransformation : IClaimsTransformation
 {
     private const string RealmAccessClaim = "realm_access";
 
+    private readonly ILogger<KeycloakRolesClaimsTransformation> _logger;
+
+    public KeycloakRolesClaimsTransformation(ILogger<KeycloakRolesClaimsTransformation> logger)
+    {
+        _logger = logger;
+    }
+
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
     {
         if (principal.Identity is not ClaimsIdentity { IsAuthenticated: true } identity)
@@ -24,7 +31,10 @@ public sealed class KeycloakRolesClaimsTransformation : IClaimsTransformation
         foreach (var role in ParseRoles(realmAccess))
         {
             if (!identity.HasClaim(identity.RoleClaimType, role))
+            {
                 identity.AddClaim(new Claim(identity.RoleClaimType, role));
+                _logger.LogDebug("Пользователю {User} добавлена роль {Role} из realm_access", identity.Name, role);
+            }
         }
 
         return Task.FromResult(principal);

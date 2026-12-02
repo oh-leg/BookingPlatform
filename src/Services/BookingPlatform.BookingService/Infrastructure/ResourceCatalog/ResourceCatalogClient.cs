@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -27,6 +28,7 @@ public sealed class ResourceCatalogClient : IResourceCatalogClient
 
     public async Task<ResourceSnapshot?> GetResourceAsync(Guid resourceId, CancellationToken cancellationToken = default)
     {
+        var startedAt = Stopwatch.GetTimestamp();
         HttpResponseMessage response;
 
         try
@@ -35,18 +37,36 @@ public sealed class ResourceCatalogClient : IResourceCatalogClient
         }
         catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            _logger.LogError(ex, "ResourceService недоступен");
+            _logger.LogError(
+                ex,
+                "ResourceService недоступен при запросе ресурса {ResourceId} (таймаут {TimeoutSeconds} с)",
+                resourceId,
+                _httpClient.Timeout.TotalSeconds);
+
             throw new ResourceCatalogUnavailableException("Сервис ресурсов недоступен.", ex);
         }
 
         using (response)
         {
+            var elapsedMs = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+
             if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                _logger.LogDebug(
+                    "Ресурс {ResourceId} не найден в ResourceService (ответ за {ElapsedMs:F0} мс)",
+                    resourceId,
+                    elapsedMs);
+
                 return null;
+            }
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("ResourceService вернул {StatusCode} для ресурса {ResourceId}", (int)response.StatusCode, resourceId);
+                _logger.LogError(
+                    "ResourceService вернул {StatusCode} для ресурса {ResourceId}",
+                    (int)response.StatusCode,
+                    resourceId);
+
                 throw new ResourceCatalogUnavailableException($"Сервис ресурсов вернул ошибку {(int)response.StatusCode}.");
             }
 
@@ -58,8 +78,15 @@ public sealed class ResourceCatalogClient : IResourceCatalogClient
             }
             catch (JsonException ex)
             {
+                _logger.LogError(ex, "Некорректный JSON от ResourceService для ресурса {ResourceId}", resourceId);
+
                 throw new ResourceCatalogUnavailableException("Некорректный ответ сервиса ресурсов.", ex);
             }
+
+            _logger.LogDebug(
+                "Ресурс {ResourceId} получен из ResourceService за {ElapsedMs:F0} мс",
+                resourceId,
+                elapsedMs);
 
             return dto is null ? null : Map(dto);
         }

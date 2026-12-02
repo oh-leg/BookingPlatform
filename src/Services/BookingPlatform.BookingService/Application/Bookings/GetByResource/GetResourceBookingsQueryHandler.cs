@@ -10,15 +10,18 @@ public sealed class GetResourceBookingsQueryHandler : IRequestHandler<GetResourc
     private readonly IBookingRepository _bookingRepository;
     private readonly ICurrentUser _currentUser;
     private readonly BookingOptions _options;
+    private readonly ILogger<GetResourceBookingsQueryHandler> _logger;
 
     public GetResourceBookingsQueryHandler(
         IBookingRepository bookingRepository,
         ICurrentUser currentUser,
-        IOptions<BookingOptions> options)
+        IOptions<BookingOptions> options,
+        ILogger<GetResourceBookingsQueryHandler> logger)
     {
         _bookingRepository = bookingRepository;
         _currentUser = currentUser;
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyList<BookingResponse>> Handle(GetResourceBookingsQuery request, CancellationToken cancellationToken)
@@ -37,6 +40,13 @@ public sealed class GetResourceBookingsQueryHandler : IRequestHandler<GetResourc
             request.From,
             request.To,
             cancellationToken);
+
+        _logger.LogDebug(
+            "Брони ресурса {ResourceId} за {From:o}–{To:o}: найдено {Count}",
+            request.ResourceId,
+            request.From,
+            request.To,
+            bookings.Count);
 
         return bookings.Select(x => x.ToResponse()).ToList();
     }

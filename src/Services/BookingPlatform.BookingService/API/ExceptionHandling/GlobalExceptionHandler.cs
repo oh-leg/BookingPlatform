@@ -29,7 +29,29 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         };
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
-            _logger.LogError(exception, "Ошибка обработки запроса");
+        {
+            // Полный стектрейс — только в лог (Seq/консоль), клиенту уходит обезличенный ProblemDetails.
+            _logger.LogError(
+                exception,
+                "Ошибка обработки {Method} {Path}: {StatusCode} (trace {TraceId})",
+                httpContext.Request.Method,
+                httpContext.Request.Path,
+                statusCode,
+                httpContext.TraceIdentifier);
+        }
+        else
+        {
+            // Ожидаемые отказы (не найдено, конфликт, нет прав) логируем без стека, чтобы Seq
+            // оставался читаемым, но с контекстом запроса и идентификатором трассировки.
+            _logger.LogInformation(
+                "Запрос {Method} {Path} отклонён: {StatusCode} {Title} — {Message} (trace {TraceId})",
+                httpContext.Request.Method,
+                httpContext.Request.Path,
+                statusCode,
+                title,
+                exception.Message,
+                httpContext.TraceIdentifier);
+        }
 
         var problemDetails = new ProblemDetails
         {

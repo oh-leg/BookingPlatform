@@ -44,6 +44,8 @@ public sealed class DatabaseMigrator
                     "SELECT version FROM schema_migrations", cancellationToken: cancellationToken)))
                 .ToHashSet(StringComparer.Ordinal);
 
+            var appliedNow = new List<string>();
+
             foreach (var (version, sql) in LoadScripts())
             {
                 if (applied.Contains(version))
@@ -61,7 +63,18 @@ public sealed class DatabaseMigrator
                     cancellationToken: cancellationToken));
 
                 await transaction.CommitAsync(cancellationToken);
+
+                appliedNow.Add(version);
+                _logger.LogInformation("Миграция {Version} применена", version);
             }
+
+            if (appliedNow.Count == 0)
+                _logger.LogDebug("Новых миграций нет, схема актуальна");
+            else
+                _logger.LogInformation(
+                    "Применено миграций: {Count} ({Versions})",
+                    appliedNow.Count,
+                    string.Join(", ", appliedNow));
         }
         finally
         {

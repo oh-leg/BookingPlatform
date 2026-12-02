@@ -7,14 +7,20 @@ using BookingPlatform.BookingService.Application.Interfaces;
 using BookingPlatform.BookingService.Infrastructure.Persistence;
 using BookingPlatform.BookingService.Infrastructure.Persistence.Migrations;
 using BookingPlatform.BookingService.Infrastructure.ResourceCatalog;
+using BookingPlatform.Shared.Logging;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Scalar.AspNetCore;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Логирование: консоль + Seq. Уровни — в секции Serilog, адрес Seq — в секции Seq.
+builder.Host.UseSerilog((context, configuration) =>
+    configuration.ConfigureBookingPlatformLogging(context.Configuration, "BookingPlatform.BookingService"));
 
 //Настраиваю сервис
 builder.Services.AddOptions<BookingOptions>()
@@ -115,6 +121,9 @@ builder.Services.AddControllers()
 
 var app = builder.Build();
 
+// Одно структурированное событие на запрос (метод, путь, код, длительность) — в консоль и Seq.
+app.UseSerilogRequestLogging();
+
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
@@ -134,6 +143,13 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
+
+app.Logger.LogInformation(
+    "BookingService стартовал: PostgreSQL {DbHost}, Seq {SeqState}",
+    builder.Configuration.GetConnectionString(PostgresOptions.ConnectionStringName) is { Length: > 0 } cs
+        ? new NpgsqlConnectionStringBuilder(cs).Host
+        : "не настроен",
+    string.IsNullOrWhiteSpace(app.Configuration["Seq:ServerUrl"]) ? "отключён" : "включён");
 
 app.Run();
 

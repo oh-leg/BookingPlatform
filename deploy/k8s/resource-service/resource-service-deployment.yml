@@ -22,3 +22,6 @@ spec:
         env:
         - name: ASPNETCORE_ENVIRONMENT
           value: "Development"
+        # Serilog отправляет логи в Seq (сервис seq в namespace booking)
+        - name: Seq__ServerUrl
+          value: "http://seq:5341"

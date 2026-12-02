@@ -65,6 +65,22 @@ services:
     networks:
       - booking-network
 
+  # Seq — приёмник структурированных логов (Serilog → Seq) для шлюза и всех сервисов.
+  # UI и ingestion — на одном порту: http://localhost:5341.
+  # Адрес для контейнеров задаётся переменной Seq__ServerUrl: http://seq:5341.
+  seq:
+    image: datalust/seq:latest
+    container_name: booking-seq
+    environment:
+      - ACCEPT_EULA=Y
+      - SEQ_FIRSTRUN_ADMINPASSWORD=${SEQ_ADMIN_PASSWORD:-admin123}
+    ports:
+      - "5341:80"
+    volumes:
+      - seq_data:/data
+    networks:
+      - booking-network
+
   # Отдельный инстанс Mongo с root-пользователем. Ни один сервис его не использует:
   # resource-service работает с resource-db (см. MongoDb__ConnectionString ниже), туда же
   # ходит локальный запуск через localhost:27018 — так данные одинаковы в обоих режимах.
@@ -148,6 +164,7 @@ services:
       # а ключи подписи берутся с внутреннего jwks: публичный адрес из контейнера недоступен.
       - KEYCLOAK_ISSUER=http://localhost:8321/auth/realms/booking-platform
       - KEYCLOAK_JWKS=http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs
+      - Seq__ServerUrl=http://seq:5341
     depends_on:
       - resource-service
       - booking-service
@@ -169,6 +186,7 @@ services:
       - ASPNETCORE_URLS=http://+:8080
       - MongoDb__ConnectionString=mongodb://resource-db:27017
       - MongoDb__DatabaseName=resources
+      - Seq__ServerUrl=http://seq:5341
     ports:
       - "5001:8080"
     networks:
@@ -230,6 +248,7 @@ services:
       - KEYCLOAK_HOSTNAME=keycloak
       - KEYCLOAK_ISSUER=http://localhost:8321/auth/realms/booking-platform
       - KEYCLOAK_JWKS=http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs
+      - Seq__ServerUrl=http://seq:5341
     ports:
       - "5002:8080"
     networks:
@@ -248,6 +267,7 @@ services:
       - KEYCLOAK_HOSTNAME=keycloak:8080
       - KEYCLOAK_ISSUER=http://localhost:8321/auth/realms/booking-platform
       - KEYCLOAK_JWKS=http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs
+      - Seq__ServerUrl=http://seq:5341
     networks:
       - booking-network
 
@@ -259,6 +279,7 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:8080
+      - Seq__ServerUrl=http://seq:5341
     networks:
       - booking-network
 
@@ -273,3 +294,4 @@ volumes:
   mongo_data:
   redis_data:
   minio_data:
+  seq_data:

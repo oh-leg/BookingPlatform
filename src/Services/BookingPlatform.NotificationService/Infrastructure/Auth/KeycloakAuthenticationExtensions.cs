@@ -75,6 +75,20 @@ public static class KeycloakAuthenticationExtensions
                         }
 
                         return Task.CompletedTask;
+                    },
+                    OnAuthenticationFailed = context =>
+                    {
+                        // Без этого события клиент получает 401/обрыв WebSocket без причины в логах.
+                        context.HttpContext.RequestServices
+                            .GetRequiredService<ILoggerFactory>()
+                            .CreateLogger("BookingPlatform.NotificationService.Authentication")
+                            .LogWarning(
+                                context.Exception,
+                                "Не удалось проверить JWT для {Method} {Path}",
+                                context.Request.Method,
+                                context.Request.Path);
+
+                        return Task.CompletedTask;
                     }
                 };
             });

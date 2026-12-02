@@ -37,6 +37,7 @@ Keycloak (OIDC + PKCE), единая точка входа — YARP-шлюз.
 | Аутентификация | Keycloak: OIDC, PKCE, роли realm, JWT |
 | Шлюз | YARP: маршруты, проверка JWT, WebSocket для SignalR |
 | Real-time | ASP.NET Core SignalR |
+| Логирование | Serilog (консоль + Seq), структурированные события запросов |
 | Frontend | React 19, TypeScript, Vite, CSS-модули, oidc-client-ts |
 | Инфраструктура | Docker Compose, Kubernetes (Gateway API + NGINX Gateway Fabric) |
 | Тесты | xUnit, NSubstitute |
@@ -85,9 +86,9 @@ Docs/manual-testing.md                  ручной сценарий прове
 Из корня репозитория:
 
 ```bash
-# PostgreSQL для Keycloak и броней, Keycloak, MongoDB, Redis, MinIO
+# PostgreSQL для Keycloak и броней, Keycloak, MongoDB, Seq (логи), Redis, MinIO
 docker compose --env-file deploy/.env.dev -f deploy/docker-compose.yml up -d \
-  keycloak-db keycloak redis minio minio-init booking-db resource-db
+  keycloak-db keycloak redis minio minio-init booking-db resource-db seq
 ```
 
 ### 2. Микросервисы (локально, Visual Studio или dotnet run)
@@ -120,6 +121,7 @@ npm run dev        # http://localhost:8321
 | Админ-консоль Keycloak | `http://localhost:8321/auth/admin` (через прокси Vite) или `http://localhost:8081/admin` |
 | PostgreSQL (Keycloak / Booking) | `5433` / `5434` |
 | MongoDB для ресурсов (`resource-db`) | `mongodb://localhost:27018` |
+| Seq (структурированные логи) | `http://localhost:5341` |
 | Redis / MinIO | `6379` / `9000` и `9001` |
 
 > Keycloak запускается с `KC_HOSTNAME=http://localhost:8321/auth`, поэтому issuer в токенах
@@ -255,6 +257,12 @@ kubectl -n default get svc http-gateway-nginx   # TYPE=LoadBalancer, EXTERNAL-IP
 | Keycloak (и админ-консоль `/auth/admin`) | `http://localhost:8080/auth` |
 | API через YARP | `http://localhost:8080/api/...` |
 
+Логи в кластере смотрите в Seq (сервис `seq` в namespace `booking`):
+
+```bash
+kubectl port-forward -n booking service/seq 5341:5341   # UI: http://localhost:5341
+```
+
 Прямой доступ к сервисам мимо шлюза — через `port-forward`:
 
 ```bash
@@ -285,6 +293,59 @@ kubectl apply -f deploy/k8s/frontend/frontend-deployment.yml
 > узел использует закэшированный образ. Всегда поднимайте версию тега.
 > Быстрая проверка: `curl -s http://localhost:8080/ | grep assets/index` — имя бандла
 > содержит хеш содержимого и меняется при каждой правке.
+
+## Логирование (Serilog + Seq)
+
+Все сервисы (Gateway, ResourceService, BookingService, NotificationService, FileService) пишут
+через Serilog в консоль и в [Seq](https://datalust.co/seq) — журнал со структурированными
+событиями и поиском по свойствам. Настройка общая и лежит в
+[`src/BookingPlatform.Shared/Logging`](src/BookingPlatform.Shared/Logging): в `Program.cs`
+каждого сервиса она подключается одной строкой.
+
+```jsonc
+{
+  "Serilog": {
+    "MinimumLevel": {
+      "Default": "Information",
+      "Override": { "Microsoft.AspNetCore": "Warning", "Yarp.ReverseProxy": "Debug" }
+    }
+  },
+  "Seq": {
+    "ServerUrl": "http://localhost:5341", // пусто — Seq отключён, остаётся только консоль
+    "ApiKey": "",                          // нужен, если на сервере включены API-ключи
+    "MinimumLevel": "Information"          // минимальный уровень событий для Seq
+  }
+}
+```
+
+- В каждом событии есть `Application` (имя сервиса) и `SourceContext` (категория логгера).
+- HTTP-запросы логируются отдельным событием с `RequestMethod`, `RequestPath`, `StatusCode`
+  и `Elapsed` — в Seq удобно искать «медленные» и «пятисотые» запросы.
+- Бизнес-события размечены идентификаторами: `BookingId`, `ResourceId`, `OfferId`, `UserId`,
+  поэтому историю конкретной брони видно одним запросом.
+- В Docker/Kubernetes адрес Seq переопределяется переменной `Seq__ServerUrl`
+  (`http://seq:5341`), см. `deploy/docker-compose.yml` и `deploy/k8s/*-deployment.yml`.
+- Отладочные события (чтение каталога, броней, расчёт слотов) пишутся на уровне `Debug`
+  и по умолчанию не видны. Включить: `Serilog__MinimumLevel__Default=Debug` в окружении
+  сервиса (или `"Default": "Debug"` в секции `Serilog:MinimumLevel`).
+- Пароль администратора Seq для локального стенда — `SEQ_ADMIN_PASSWORD` (по умолчанию `admin123`,
+  пользователь `admin`).
+
+Проверка:
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d seq
+curl -s http://localhost:5341/api                          # Seq API отвечает
+curl -s http://localhost:5000/health                       # запрос попадёт в Seq
+```
+
+В UI Seq: `Application = 'BookingPlatform.Gateway'`, `@Level = 'Error'`,
+`RequestPath like '/api/bookings%'`.
+
+| Что | Адрес |
+| :--- | :--- |
+| Seq UI и ingestion (Docker) | `http://localhost:5341` |
+| Seq в кластере | `kubectl port-forward -n booking service/seq 5341:5341` |
 
 ## Диагностика
 
