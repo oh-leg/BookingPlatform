@@ -28,3 +28,6 @@ spec:
           value: "http://keycloak:8080/realms/booking-platform/protocol/openid-connect/certs"
         - name: ASPNETCORE_ENVIRONMENT
           value: "Docker"
+        # Serilog отправляет логи в Seq (сервис seq в namespace booking)
+        - name: Seq__ServerUrl
+          value: "http://seq:5341"

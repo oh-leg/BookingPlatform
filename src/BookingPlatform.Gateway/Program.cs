@@ -1,8 +1,15 @@
+using BookingPlatform.Shared.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.IdentityModel.Tokens;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Логирование: консоль + Seq. Адрес Seq берётся из секции "Seq"
+// (в Docker/Kubernetes переопределяется переменной Seq__ServerUrl).
+builder.Host.UseSerilog((context, configuration) =>
+    configuration.ConfigureBookingPlatformLogging(context.Configuration, "BookingPlatform.Gateway"));
 
 builder.Services.AddHealthChecks();
 
@@ -76,6 +83,37 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = context =>
+            {
+                // Сюда попадают только успешно проверенные токены: дешёвая диагностика
+                // «кто и на какой маршрут ходит» без шума об анонимных запросах.
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("BookingPlatform.Gateway.Authentication");
+
+                logger.LogDebug(
+                    "Токен принят: пользователь {User}, {Method} {Path}",
+                    context.Principal?.Identity?.Name ?? "unknown",
+                    context.Request.Method,
+                    context.Request.Path);
+
+                return Task.CompletedTask;
+            },
+            OnAuthenticationFailed = context =>
+            {
+                // Ошибки проверки токена иначе теряются: клиент получает 401 без деталей.
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("BookingPlatform.Gateway.Authentication");
+
+                logger.LogWarning(
+                    context.Exception,
+                    "Не удалось проверить JWT для {Method} {Path}",
+                    context.Request.Method,
+                    context.Request.Path);
+
+                return Task.CompletedTask;
             }
         };
     });
@@ -100,6 +138,10 @@ builder.Services.AddReverseProxy()
 
 var app = builder.Build();
 
+// Одно событие на HTTP-запрос: метод, путь, код ответа и длительность.
+// Дополняет HttpLogging ниже (тот пишет заголовки) и уходит в Seq отдельным событием.
+app.UseSerilogRequestLogging();
+
 app.UseHttpLogging();
 
 app.MapHealthChecks("/health");
@@ -111,5 +153,9 @@ app.UseAuthorization();
 // resource-read-route — анонимно (только GET), остальные — под политикой default.
 // Общий RequireAuthorization() здесь не годится: он закрыл бы и публичный каталог.
 app.MapReverseProxy();
+
+app.Logger.LogInformation(
+    "Gateway стартовал: маршруты YARP загружены, Seq {SeqState}",
+    string.IsNullOrWhiteSpace(app.Configuration["Seq:ServerUrl"]) ? "отключён" : "включён");
 
 app.Run();

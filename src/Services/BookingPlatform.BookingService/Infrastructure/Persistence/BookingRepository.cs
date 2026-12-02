@@ -40,10 +40,12 @@ public sealed class BookingRepository : IBookingRepository
     private const string ActiveStatusesSql = "('Pending', 'Confirmed')";
 
     private readonly NpgsqlDataSource _dataSource;
+    private readonly ILogger<BookingRepository> _logger;
 
-    public BookingRepository(NpgsqlDataSource dataSource)
+    public BookingRepository(NpgsqlDataSource dataSource, ILogger<BookingRepository> logger)
     {
         _dataSource = dataSource;
+        _logger = logger;
     }
 
     public async Task AddAsync(Booking booking, CancellationToken cancellationToken = default)
@@ -98,8 +100,17 @@ public sealed class BookingRepository : IBookingRepository
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ExclusionViolation)
         {
+            _logger.LogWarning(
+                ex,
+                "Пересечение интервалов бронирования: ресурс {ResourceId}, период {StartAt:o}–{EndAt:o}",
+                booking.ResourceId,
+                booking.StartAt,
+                booking.EndAt);
+
             throw new BookingConflictException("Выбранное время уже забронировано.", ex);
         }
+
+        _logger.LogDebug("Бронь {BookingId} вставлена в PostgreSQL", booking.Id);
 
         booking.MarkPersisted(0);
     }
@@ -140,7 +151,15 @@ public sealed class BookingRepository : IBookingRepository
                 cancellationToken: cancellationToken));
 
             if (affected == 0)
+            {
+                _logger.LogWarning(
+                    "Конфликт версий брони {BookingId}: ожидалась версия {Version}, статус {Status}",
+                    booking.Id,
+                    booking.Version,
+                    booking.Status);
+
                 throw new BookingConflictException("Бронь была изменена другим запросом. Повторите операцию.");
+            }
 
             await InsertHistoryAsync(connection, transaction, booking.PendingHistory, cancellationToken);
 
@@ -148,8 +167,21 @@ public sealed class BookingRepository : IBookingRepository
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ExclusionViolation)
         {
+            _logger.LogWarning(
+                ex,
+                "Пересечение интервалов бронирования: ресурс {ResourceId}, период {StartAt:o}–{EndAt:o}",
+                booking.ResourceId,
+                booking.StartAt,
+                booking.EndAt);
+
             throw new BookingConflictException("Выбранное время уже забронировано.", ex);
         }
+
+        _logger.LogDebug(
+            "Бронь {BookingId} обновлена в PostgreSQL: статус {Status}, новая версия {Version}",
+            booking.Id,
+            booking.Status,
+            booking.Version + 1);
 
         booking.MarkPersisted(booking.Version + 1);
     }
@@ -162,6 +194,9 @@ public sealed class BookingRepository : IBookingRepository
             SelectBookings + " WHERE id = @id",
             new { id },
             cancellationToken: cancellationToken));
+
+        if (row is null)
+            _logger.LogDebug("Бронь {BookingId} не найдена в PostgreSQL", id);
 
         return row?.ToDomain();
     }
@@ -237,7 +272,16 @@ public sealed class BookingRepository : IBookingRepository
             new { resourceId, from = ToUtc(from), to = ToUtc(to) },
             cancellationToken: cancellationToken));
 
-        return rows.Select(x => new TimeInterval(FromUtc(x.From), FromUtc(x.To))).ToList();
+        var intervals = rows.Select(x => new TimeInterval(FromUtc(x.From), FromUtc(x.To))).ToList();
+
+        _logger.LogDebug(
+            "Занятые интервалы ресурса {ResourceId} за {From:o}–{To:o}: {Count}",
+            resourceId,
+            from,
+            to,
+            intervals.Count);
+
+        return intervals;
     }
 
     public async Task<IReadOnlyList<BookingStatusChange>> GetHistoryAsync(Guid bookingId, CancellationToken cancellationToken = default)
@@ -259,7 +303,7 @@ public sealed class BookingRepository : IBookingRepository
             new { bookingId },
             cancellationToken: cancellationToken));
 
-        return rows.Select(x => new BookingStatusChange(
+        var history = rows.Select(x => new BookingStatusChange(
                 x.BookingId,
                 x.FromStatus is null ? null : Enum.Parse<BookingStatus>(x.FromStatus),
                 Enum.Parse<BookingStatus>(x.ToStatus),
@@ -267,6 +311,10 @@ public sealed class BookingRepository : IBookingRepository
                 FromUtc(x.ChangedAt),
                 x.Reason))
             .ToList();
+
+        _logger.LogDebug("История брони {BookingId}: {Count} записей", bookingId, history.Count);
+
+        return history;
     }
 
     private static Task InsertHistoryAsync(

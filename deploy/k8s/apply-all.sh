@@ -74,7 +74,15 @@ kubectl apply -f "$SCRIPT_DIR/keycloak/keycloak-deployment.yml"
 kubectl apply -f "$SCRIPT_DIR/keycloak/keycloak-service.yml"
 
 # ----------------------------------------------------------------------
-# 6. Микросервисы (Gateway, Resource, Booking, Notification, File) + Frontend
+# 6. Seq (приёмник структурированных логов Serilog)
+# ----------------------------------------------------------------------
+echo -e "${YELLOW}🧾 Развертывание Seq...${NC}"
+kubectl apply -f "$SCRIPT_DIR/seq/seq-pvc.yml"
+kubectl apply -f "$SCRIPT_DIR/seq/seq-deployment.yml"
+kubectl apply -f "$SCRIPT_DIR/seq/seq-service.yml"
+
+# ----------------------------------------------------------------------
+# 7. Микросервисы (Gateway, Resource, Booking, Notification, File) + Frontend
 # ----------------------------------------------------------------------
 echo -e "${YELLOW}⚙️ Развертывание микросервисов...${NC}"
 kubectl apply -f "$SCRIPT_DIR/gateway/gateway-deployment.yml"
@@ -96,7 +104,7 @@ kubectl apply -f "$SCRIPT_DIR/frontend/frontend-deployment.yml"
 kubectl apply -f "$SCRIPT_DIR/frontend/frontend-service.yml"
 
 # ----------------------------------------------------------------------
-# 7. NGINX Gateway Fabric (установка через манифест nodeport)
+# 8. NGINX Gateway Fabric (установка через манифест nodeport)
 # ----------------------------------------------------------------------
 echo -e "${YELLOW}🌐 Установка NGINX Gateway Fabric...${NC}"
 if kubectl get deployment -n nginx-gateway ngf-nginx-gateway-fabric 2>/dev/null; then
@@ -110,7 +118,7 @@ else
 fi
 
 # ----------------------------------------------------------------------
-# 8. Gateway API (ReferenceGrant, Gateway, HTTPRoute)
+# 9. Gateway API (ReferenceGrant, Gateway, HTTPRoute)
 # ----------------------------------------------------------------------
 echo -e "${YELLOW}📡 Настройка Gateway API...${NC}"
 kubectl apply -f "$SCRIPT_DIR/ingress/reference-grant.yml"
@@ -119,13 +127,13 @@ kubectl apply -f "$SCRIPT_DIR/ingress/gateway.yml"
 kubectl apply -f "$SCRIPT_DIR/ingress/httproute.yml"
 
 # ----------------------------------------------------------------------
-# 9. Ожидание готовности подов
+# 10. Ожидание готовности подов
 # ----------------------------------------------------------------------
 echo -e "${YELLOW}⏳ Ожидание готовности подов (30 секунд)...${NC}"
 sleep 30
 
 # ----------------------------------------------------------------------
-# 10. Проверка статуса
+# 11. Проверка статуса
 # ----------------------------------------------------------------------
 echo -e "${GREEN}✅ Статус подов в namespace booking:${NC}"
 kubectl get pods -n booking
@@ -144,6 +152,7 @@ echo -e "${GREEN}🎉 Развертывание завершено!${NC}"
 echo -e "🌐 Приложение: ${YELLOW}http://localhost:8080${NC} — Service http-gateway-nginx имеет тип LoadBalancer,"
 echo -e "   Docker Desktop публикует его на localhost сам, port-forward НЕ нужен"
 echo -e "🔐 Keycloak доступен через Gateway по адресу: ${YELLOW}http://localhost:8080/auth${NC}"
+echo -e "🧾 Логи (Seq): ${YELLOW}kubectl port-forward -n booking svc/seq 5341:5341${NC} → ${YELLOW}http://localhost:5341${NC}"
 echo -e "ℹ️  Проверка публикации: ${YELLOW}kubectl -n default get svc http-gateway-nginx${NC} (TYPE=LoadBalancer, EXTERNAL-IP заполнен)"
 echo ""
 echo "Нажмите Enter, чтобы закрыть окно..."

@@ -7,11 +7,16 @@ public sealed class GetMyBookingsQueryHandler : IRequestHandler<GetMyBookingsQue
 {
     private readonly IBookingRepository _bookingRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly ILogger<GetMyBookingsQueryHandler> _logger;
 
-    public GetMyBookingsQueryHandler(IBookingRepository bookingRepository, ICurrentUser currentUser)
+    public GetMyBookingsQueryHandler(
+        IBookingRepository bookingRepository,
+        ICurrentUser currentUser,
+        ILogger<GetMyBookingsQueryHandler> logger)
     {
         _bookingRepository = bookingRepository;
         _currentUser = currentUser;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyList<BookingResponse>> Handle(GetMyBookingsQuery request, CancellationToken cancellationToken)
@@ -25,6 +30,14 @@ public sealed class GetMyBookingsQueryHandler : IRequestHandler<GetMyBookingsQue
             request.From,
             request.To,
             cancellationToken);
+
+        _logger.LogDebug(
+            "Мои брони пользователя {UserId}: статус {Status}, период {From}–{To}, найдено {Count}",
+            _currentUser.UserId,
+            request.Status?.ToString() ?? "любой",
+            request.From?.ToString("o") ?? "без ограничения",
+            request.To?.ToString("o") ?? "без ограничения",
+            bookings.Count);
 
         return bookings.Select(x => x.ToResponse()).ToList();
     }

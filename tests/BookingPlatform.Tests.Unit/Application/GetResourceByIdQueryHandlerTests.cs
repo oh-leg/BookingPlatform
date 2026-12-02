@@ -1,6 +1,7 @@
 using BookingPlatform.ResourceService.Application.Interfaces;
 using BookingPlatform.ResourceService.Application.Resources.GetById;
 using BookingPlatform.ResourceService.Domain.Entities;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace BookingPlatform.ResourceService.Tests.Unit.Application;
@@ -12,7 +13,7 @@ public class GetResourceByIdQueryHandlerTests
 
     public GetResourceByIdQueryHandlerTests()
     {
-        _handler = new GetResourceByIdQueryHandler(_repository);
+        _handler = new GetResourceByIdQueryHandler(_repository, NullLogger<GetResourceByIdQueryHandler>.Instance);
     }
 
     [Fact]

@@ -8,13 +8,16 @@ public sealed class MongoDbContext
 {
     private readonly IMongoDatabase _database;
 
-    public MongoDbContext(IOptions<MongoDbOptions> options)
+    public MongoDbContext(IOptions<MongoDbOptions> options, ILogger<MongoDbContext> logger)
     {
         var settings = options.Value;
 
         var client = new MongoClient(settings.ConnectionString);
 
         _database = client.GetDatabase(settings.DatabaseName);
+
+        // В лог попадает только имя базы: строка подключения содержит учётные данные.
+        logger.LogInformation("MongoDB клиент создан для базы {DatabaseName}", settings.DatabaseName);
     }
 
     public IMongoCollection<T> GetCollection<T>(string name)

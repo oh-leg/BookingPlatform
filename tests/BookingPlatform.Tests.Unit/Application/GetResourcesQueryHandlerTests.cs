@@ -1,6 +1,7 @@
 using BookingPlatform.ResourceService.Application.Interfaces;
 using BookingPlatform.ResourceService.Application.Resources.GetAll;
 using BookingPlatform.ResourceService.Domain.Entities;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace BookingPlatform.ResourceService.Tests.Unit.Application;
@@ -12,7 +13,7 @@ public class GetResourcesQueryHandlerTests
 
     public GetResourcesQueryHandlerTests()
     {
-        _handler = new GetResourcesQueryHandler(_repository);
+        _handler = new GetResourcesQueryHandler(_repository, NullLogger<GetResourcesQueryHandler>.Instance);
     }
 
     [Fact]
