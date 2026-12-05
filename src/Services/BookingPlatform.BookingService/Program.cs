@@ -25,7 +25,6 @@ builder.Host.UseSerilog((context, configuration) =>
 //Настраиваю сервис
 builder.Services.AddOptions<BookingOptions>()
     .Bind(builder.Configuration.GetSection(BookingOptions.SectionName))
-    .Validate(o => o.SlotStepMinutes > 0, "Booking:SlotStepMinutes должен быть больше нуля.")
     .ValidateOnStart();
 builder.Services.Configure<PostgresOptions>(builder.Configuration.GetSection(PostgresOptions.SectionName));
 builder.Services.Configure<ResourceCatalogOptions>(builder.Configuration.GetSection(ResourceCatalogOptions.SectionName));

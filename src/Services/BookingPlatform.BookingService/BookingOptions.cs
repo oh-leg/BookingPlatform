@@ -13,8 +13,5 @@ public sealed class BookingOptions
     /* Максимальная длина периода при запросе списка броней, дней */
     public int MaxBookingsRangeDays { get; init; } = 92;
 
-    /* Шаг нарезки слотов в минутах (MVP - 15) */
-    public int SlotStepMinutes { get; init; } = 15;
-
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 }
