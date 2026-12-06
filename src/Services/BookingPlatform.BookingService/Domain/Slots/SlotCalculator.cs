@@ -12,7 +12,6 @@ public static class SlotCalculator
     /// <param name="timeZone">Часовой пояс, в котором задано недельное расписание.</param>
     /// <param name="occupied">Занятые интервалы ресурса (с учетом буферов), UTC.</param>
     /// <param name="now">Текущее время: слоты, начинающиеся не позже него, отбрасываются.</param>
-    /// <param name="stepMinutes">Шаг нарезки слотов; по умолчанию равен длительности услуги.</param>
     public static IReadOnlyList<TimeInterval> Calculate(
         ResourceSnapshot resource,
         Guid offerId,
@@ -20,8 +19,7 @@ public static class SlotCalculator
         DateOnly to,
         TimeZoneInfo timeZone,
         IReadOnlyCollection<TimeInterval> occupied,
-        DateTimeOffset now,
-        int? stepMinutes = null)
+        DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(resource);
         ArgumentNullException.ThrowIfNull(timeZone);
@@ -29,9 +27,6 @@ public static class SlotCalculator
 
         if (to < from)
             throw new ArgumentException("Дата окончания периода должна быть не раньше даты начала.", nameof(to));
-
-        if (stepMinutes is <= 0)
-            throw new ArgumentException("Шаг слотов должен быть больше нуля.", nameof(stepMinutes));
 
         var offer = resource.FindOffer(offerId);
 
@@ -82,7 +77,7 @@ public static class SlotCalculator
 
         // 4. Нарезка на слоты и фильтрация по занятости и текущему времени
         var duration = TimeSpan.FromMinutes(offer.DurationMinutes);
-        var step = TimeSpan.FromMinutes(stepMinutes ?? offer.DurationMinutes);
+        var step = TimeSpan.FromMinutes(offer.DurationMinutes + offer.BufferAfterMinutes);
         var bufferBefore = TimeSpan.FromMinutes(offer.BufferBeforeMinutes);
         var bufferAfter = TimeSpan.FromMinutes(offer.BufferAfterMinutes);
 

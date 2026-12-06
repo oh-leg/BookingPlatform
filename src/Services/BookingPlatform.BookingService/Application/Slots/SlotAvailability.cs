@@ -34,7 +34,6 @@ internal static class SlotAvailability
             to,
             timeZone,
             occupied,
-            now,
-            options.SlotStepMinutes);
+            now);
     }
 }
